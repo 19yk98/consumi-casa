@@ -1,4 +1,4 @@
-const CACHE = "consumi-casa-v1";
+const CACHE = "consumi-casa-v1.5";
 const ASSETS = ["./", "./index.html", "./styles.css", "./app.js", "./manifest.webmanifest", "./icon.svg"];
 
 self.addEventListener("install", (event) => {
