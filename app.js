@@ -72,16 +72,15 @@ function renderAuth(message = "", messageKind = "") {
   APP.innerHTML = `
     <section class="auth-page">
       <div class="brand"><span>⚡</span><div><strong>Consumi Casa</strong><small>I tuoi consumi, con chiarezza.</small></div></div>
-      <form id="auth-form" class="card auth-card">
+      <section class="card auth-card">
         <h1>Accedi</h1>
-        <p>Inserisci la tua email: riceverai un link sicuro per entrare, senza password.</p>
+        <p>Entra con il tuo account GitHub: non servono password da creare né email da attendere.</p>
         ${message ? `<p class="message ${messageKind === "success" ? "success" : "error"}">${escapeHtml(message)}</p>` : ""}
-        <label>Email<input id="email" type="email" autocomplete="email" required placeholder="nome@email.it" /></label>
-        <button class="primary" type="submit">Inviami il link di accesso</button>
-        <p class="auth-note">Il link è personale, utilizzabile una sola volta e scade dopo un’ora.</p>
-      </form>
+        <button class="primary github-button" id="github-login" type="button"><span aria-hidden="true">◉</span> Accedi con GitHub</button>
+        <p class="auth-note">L'app userà GitHub solo per riconoscerti. Non accederà ai tuoi repository.</p>
+      </section>
     </section>`;
-  document.querySelector("#auth-form").addEventListener("submit", requestMagicLink);
+  document.querySelector("#github-login").addEventListener("click", signInWithGithub);
 }
 
 function stats() {
@@ -167,16 +166,12 @@ function bindDashboardEvents() {
   document.querySelectorAll("[data-delete]").forEach((button) => button.addEventListener("click", () => deleteEntry(button.dataset.delete)));
 }
 
-async function requestMagicLink(event) {
-  event.preventDefault();
-  const form = new FormData(event.currentTarget);
-  const email = String(form.get("email")).trim();
-  const { error } = await supabase.auth.signInWithOtp({
-    email,
-    options: { emailRedirectTo: window.location.href.split(/[?#]/)[0] }
+async function signInWithGithub() {
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider: "github",
+    options: { redirectTo: window.location.href.split(/[?#]/)[0] }
   });
-  if (error) { renderAuth("Non è stato possibile inviare il link. Riprova tra poco."); return; }
-  renderAuth(`Abbiamo inviato un link di accesso a ${email}. Apri l’email e premi il link per entrare.`, "success");
+  if (error) renderAuth("Non è stato possibile aprire GitHub per l'accesso. Controlla la configurazione e riprova.");
 }
 
 async function saveEntry(event) {
