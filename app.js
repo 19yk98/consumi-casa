@@ -11,6 +11,13 @@ const APPLIANCES = [
   ["frigorifero", "Frigorifero", "🧊"]
 ];
 const EXTRA_OPTIONS = ["Vapore", "Prelavaggio", "Eco", "Antipiega"];
+const WASHER_EXTRA_OPTIONS = ["Vapore", "Risciacquo extra", "Lavaggio intensivo", "Lavaggio delicato"];
+const DRYNESS_LEVELS = [
+  ["molto_asciutto", "Molto asciutto"],
+  ["asciutto", "Asciutto"],
+  ["poco_asciutto", "Poco asciutto"],
+  ["da_stirare", "Da stirare"]
+];
 const unitMinutes = { minuti: 1, ore: 60, giorni: 1440 };
 
 let supabase;
@@ -31,6 +38,20 @@ function escapeHtml(value = "") {
 function applianceLabel(value) {
   const item = APPLIANCES.find(([id]) => id === value);
   return item ? `${item[2]} ${item[1]}` : value;
+}
+
+function drynessLabel(value) {
+  return DRYNESS_LEVELS.find(([id]) => id === value)?.[1] || "";
+}
+
+function extraOptionsFor(appliance) {
+  return appliance === "lavatrice" ? WASHER_EXTRA_OPTIONS : [];
+}
+
+function extraCheckboxes(appliance, selected = []) {
+  const options = extraOptionsFor(appliance);
+  if (!options.length) return '<p class="field-hint">Puoi indicare eventuali funzioni nel campo qui sotto.</p>';
+  return options.map((name) => `<label><input type="checkbox" name="extra_functions" value="${name}" ${selected.includes(name) ? "checked" : ""} /> ${name}</label>`).join("");
 }
 
 function localDateTime(value = new Date()) {
@@ -117,8 +138,11 @@ function recordForm(entry = {}) {
           <label class="washer-only ${appliance === "lavatrice" ? "" : "hidden"}">Temperatura<input name="temperature_c" type="number" min="0" max="100" step="1" inputmode="numeric" placeholder="es. 40" value="${entry.temperature_c ?? ""}" /></label>
           <fieldset><legend>Carico</legend><div class="inline-options"><label><input type="radio" name="load_size" value="pieno" ${entry.load_size === "pieno" ? "checked" : ""} /> Pieno</label><label><input type="radio" name="load_size" value="mezzo" ${entry.load_size === "mezzo" ? "checked" : ""} /> Mezzo carico</label></div></fieldset>
         </div>
+        <label class="dryer-only ${appliance === "asciugatrice" ? "" : "hidden"}">Livello di asciugatura<select name="dryness_level"><option value="">Non specificato</option>${DRYNESS_LEVELS.map(([id, label]) => `<option value="${id}" ${entry.dryness_level === id ? "selected" : ""}>${label}</option>`).join("")}</select></label>
         <fieldset><legend>Funzioni extra</legend><div class="check-options">${EXTRA_OPTIONS.map((name) => `<label><input type="checkbox" name="extra_functions" value="${name}" ${extras.includes(name) ? "checked" : ""} /> ${name}</label>`).join("")}</div></fieldset>
         <label>Altre funzioni<input name="extra_custom" type="text" maxlength="100" placeholder="Separa più funzioni con una virgola" value="${escapeHtml(extras.filter((name) => !EXTRA_OPTIONS.includes(name)).join(", "))}" /></label>
+        <fieldset><legend>Funzioni extra</legend><div id="extra-options" class="check-options">${extraCheckboxes(appliance, extras)}</div></fieldset>
+        <label>Altre funzioni<input name="extra_custom" type="text" maxlength="100" placeholder="Separa più funzioni con una virgola" value="${escapeHtml(extras.filter((name) => !extraOptionsFor(appliance).includes(name)).join(", "))}" /></label>
       </div>
       <label>Note<textarea name="notes" rows="3" maxlength="500" placeholder="Qualsiasi dettaglio utile per confrontare i risultati">${escapeHtml(entry.notes || "")}</textarea></label>
       <button class="primary" type="submit">${editingId ? "Salva modifiche" : "Salva rilevazione"}</button>
@@ -127,6 +151,7 @@ function recordForm(entry = {}) {
 
 function entryCard(entry) {
   const details = [entry.program, entry.temperature_c !== null && entry.temperature_c !== undefined ? `${entry.temperature_c}°` : "", entry.load_size ? (entry.load_size === "pieno" ? "Carico pieno" : "Mezzo carico") : "", ...(entry.extra_functions || [])].filter(Boolean);
+  const details = [entry.program, entry.temperature_c !== null && entry.temperature_c !== undefined ? `${entry.temperature_c}°` : "", entry.dryness_level ? drynessLabel(entry.dryness_level) : "", entry.load_size ? (entry.load_size === "pieno" ? "Carico pieno" : "Mezzo carico") : "", ...(entry.extra_functions || [])].filter(Boolean);
   return `<article class="entry-card">
     <div class="entry-main"><div class="entry-title"><strong>${applianceLabel(entry.appliance)}</strong><time>${new Date(entry.measured_at).toLocaleString("it-IT", { dateStyle: "medium", timeStyle: "short" })}</time></div>
     <div class="entry-value">${formatKwh(entry.kwh)}</div><p>${formatDuration(entry.duration_minutes)} · <strong>${formatKwh(consumptionRate(entry))}/h</strong></p>
@@ -147,6 +172,7 @@ function renderDashboard() {
         <article><small>ULTIMA LETTURA</small><strong>${summary.latest}</strong><span>${entries[0] ? applianceLabel(entries[0].appliance) : "Nessun dato"}</span></article>
       </section>
       <section class="workspace"><div class="form-card card">${recordForm(editingId ? entries.find((entry) => entry.id === editingId) : {})}</div>
+      <section class="workspace"><div class="form-card card">${recordForm({})}</div>
       <div class="history"><div class="section-title"><div><h2>Storico delle rilevazioni</h2><p>${entries.length ? "Dalla più recente alla meno recente" : "Inizia inserendo la prima lettura"}</p></div></div>
       <div id="entry-list">${entries.length ? entries.map(entryCard).join("") : `<div class="empty-state"><span>📈</span><h3>Ancora nessuna rilevazione</h3><p>Inserisci il primo valore letto dal misuratore per iniziare a creare il tuo storico.</p></div>`}</div></div></section>
     </section>`;
@@ -155,15 +181,37 @@ function renderDashboard() {
 
 function bindDashboardEvents() {
   document.querySelector("#logout").addEventListener("click", async () => { await supabase.auth.signOut(); });
+  bindRecordForm();
+  document.querySelectorAll("[data-edit]").forEach((button) => button.addEventListener("click", () => { editingId = button.dataset.edit; renderEditPage(); }));
+  document.querySelectorAll("[data-delete]").forEach((button) => button.addEventListener("click", () => deleteEntry(button.dataset.delete)));
+}
+
+function bindRecordForm() {
   document.querySelector("#record-form").addEventListener("submit", saveEntry);
   document.querySelector("#appliance").addEventListener("change", (event) => {
+    const appliance = event.target.value;
     const isMachine = ["lavatrice", "asciugatrice"].includes(event.target.value);
+    const isMachine = ["lavatrice", "asciugatrice"].includes(appliance);
     document.querySelector("#machine-options").classList.toggle("hidden", !isMachine);
     document.querySelector(".washer-only").classList.toggle("hidden", event.target.value !== "lavatrice");
+    document.querySelector(".washer-only").classList.toggle("hidden", appliance !== "lavatrice");
+    document.querySelector(".dryer-only").classList.toggle("hidden", appliance !== "asciugatrice");
+    document.querySelector("#extra-options").innerHTML = extraCheckboxes(appliance);
   });
   document.querySelector("#cancel-edit")?.addEventListener("click", () => { editingId = null; renderDashboard(); });
   document.querySelectorAll("[data-edit]").forEach((button) => button.addEventListener("click", () => { editingId = button.dataset.edit; renderDashboard(); window.scrollTo({ top: 0, behavior: "smooth" }); }));
   document.querySelectorAll("[data-delete]").forEach((button) => button.addEventListener("click", () => deleteEntry(button.dataset.delete)));
+}
+
+function renderEditPage() {
+  const entry = entries.find((item) => item.id === editingId);
+  if (!entry) { editingId = null; renderDashboard(); return; }
+  APP.innerHTML = `
+    <header class="topbar"><a class="brand" href="#"><span>⚡</span><div><strong>Consumi Casa</strong><small>Il tuo archivio personale</small></div></a><button type="button" class="logout" id="logout">Esci</button></header>
+    <main class="edit-page"><button class="back-button" id="back-to-history" type="button">← Torna allo storico</button><div class="card edit-card">${recordForm(entry)}</div></main>`;
+  document.querySelector("#logout").addEventListener("click", async () => { await supabase.auth.signOut(); });
+  document.querySelector("#back-to-history").addEventListener("click", () => { editingId = null; renderDashboard(); });
+  bindRecordForm();
 }
 
 async function signInWithGithub() {
@@ -188,6 +236,7 @@ async function saveEntry(event) {
     duration_minutes: durationMinutes,
     program: form.get("program").trim() || null,
     temperature_c: appliance === "lavatrice" && form.get("temperature_c") ? Number(form.get("temperature_c")) : null,
+    dryness_level: appliance === "asciugatrice" ? form.get("dryness_level") || null : null,
     load_size: ["lavatrice", "asciugatrice"].includes(appliance) ? form.get("load_size") || null : null,
     extra_functions: ["lavatrice", "asciugatrice"].includes(appliance) ? extras : [],
     notes: form.get("notes").trim() || null
