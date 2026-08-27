@@ -1,0 +1,12 @@
+{
+  "name": "Consumi Casa",
+  "short_name": "Consumi",
+  "description": "Registro personale dei consumi elettrici.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f5f7f6",
+  "theme_color": "#0d6b5f",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

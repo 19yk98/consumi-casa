@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0d6b5f" />
+    <meta name="description" content="Tieni traccia dei consumi elettrici di casa." />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="styles.css" />
+    <title>Consumi Casa</title>
+  </head>
+  <body>
+    <main id="app" class="app-shell" aria-live="polite">
+      <section class="loading-card"><span class="spinner"></span> Caricamento dell'app…</section>
+    </main>
+    <script src="config.js" onerror="this.remove()"></script>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>
